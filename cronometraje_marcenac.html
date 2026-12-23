@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Cronometraje · Carrera Marcenac (ADA)</title>
+  <style>
+    :root {
+      --bg: #0b1320;
+      --card: #132033;
+      --text: #eef4fb;
+      --muted: #9fb0c7;
+      --posta: #1d6fd8;
+      --llegada: #159963;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --accent: var(--posta);
+      --border: #273b56;
+    }
+    body.puesto-llegada { --accent: var(--llegada); }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; display: grid; gap: 14px; }
+    header {
+      background: var(--accent);
+      padding: 16px;
+      border-radius: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    .badge {
+      background: rgba(0,0,0,.28);
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: .85rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+    }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+    input, select, button {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+    }
+    input, select { background: #0c1624; color: var(--text); }
+    .ingreso { display: flex; gap: 10px; }
+    .ingreso input { flex: 1; font-size: 1.6rem; font-weight: 700; text-align: center; }
+    button { cursor: pointer; font-weight: 700; color: #fff; background: var(--accent); border: none; }
+    button.sec { background: #263852; }
+    button.warn { background: var(--warn); }
+    button.danger { background: var(--danger); }
+    button.mini { padding: 6px 10px; font-size: .8rem; background: #263852; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .stats { display: flex; flex-wrap: wrap; gap: 12px; font-size: .92rem; color: var(--muted); }
+    .stats strong { color: var(--text); }
+    .banner {
+      padding: 10px 12px;
+      border-radius: 8px;
+      display: none;
+      font-size: .92rem;
+    }
+    .banner.warn-box {
+      background: #2b1d07;
+      border: 1px solid var(--warn);
+      color: #fde68a;
+    }
+    .banner.show { display: block; }
+    .lista { max-height: 320px; overflow: auto; display: grid; gap: 6px; font-size: .9rem; }
+    .item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: #0c1624; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .item-actions { display: flex; align-items: center; gap: 8px; }
+    .tag-ok { color: #34d399; font-weight: 700; font-size: .8rem; }
+    .tag-pend { color: #fbbf24; font-weight: 700; font-size: .8rem; }
+    .tag-dup { background: #3b2408; color: #fbbf24; border: 1px solid #b45309; padding: 2px 6px; border-radius: 6px; font-size: .75rem; font-weight: 700; }
+    .tag-edit { background: #102a43; color: #7dd3fc; border: 1px solid #0284c7; padding: 2px 6px; border-radius: 6px; font-size: .75rem; font-weight: 700; }
+    .small { font-size: .8rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1 id="tituloPuesto">PUESTO: POSTA</h1>
+        <div class="small" id="infoDispositivo">ID equipo: -</div>
+      </div>
+      <div class="badge" id="estadoRed">Verificando...</div>
+    </header>
+
+    <div class="banner warn-box" id="alertaDuplicado"></div>
+
+    <div class="banner warn-box" id="recordatorioLimpieza">
+      Respaldo completado. Recordá <strong>borrar los datos locales de esta app (ada_marcenac_crono*)</strong> antes de cerrar si este dispositivo es compartido.
+    </div>
+
+    <section class="card">
+      <div class="row">
+        <label>
+          Puesto
+          <select id="selPuesto">
+            <option value="POSTA">POSTA</option>
+            <option value="LLEGADA">LLEGADA</option>
+          </select>
+        </label>
+        <label>
+          Código de puesto / operador
+          <input id="inpCodigo" placeholder="Ej: Juan-Posta o Cel-Negro-1" />
+        </label>
+      </div>
+      <label>
+        URL Apps Script (Web App .../exec)
+        <input id="inpUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+      </label>
+      <div class="row">
+        <button class="sec" id="btnGuardarConfig" type="button">Guardar configuración</button>
+        <button class="sec" id="btnCambiarPuesto" type="button">Cerrar sesión / Cambiar puesto</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <form id="formMarca" class="ingreso">
+        <input id="inpNumero" inputmode="numeric" pattern="[0-9]*" placeholder="N° dorsal" autocomplete="off" required />
+        <button type="submit" id="btnRegistrar">MARCAR</button>
+      </form>
+      <div class="stats">
+        <span>Total: <strong id="cntTotal">0</strong></span>
+        <span>Pendientes: <strong id="cntPend">0</strong></span>
+        <span>Duplicados: <strong id="cntDup">0</strong></span>
+        <span>Editados: <strong id="cntEdit">0</strong></span>
+        <span>Último: <strong id="lblUltimo">-</strong></span>
+      </div>
+      <div class="row">
+        <button class="sec" id="btnDeshacer" type="button">Deshacer último</button>
+        <button class="sec" id="btnSincronizar" type="button">Enviar pendientes ahora</button>
+        <button class="warn" id="btnExportar" type="button">1. Exportar CSV Backup</button>
+        <button class="danger" id="btnBorrar" type="button" disabled>2. Borrar datos app</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="small">Últimas marcas (podés editar el dorsal conservando la hora original)</div>
+      <div class="lista" id="listaMarcas"></div>
+    </section>
+  </div>
+
+  <script>
+    const PREFIJO = "ada_marcenac_crono_";
+    const KEYS = {
+      registros: PREFIJO + "registros",
+      puesto: PREFIJO + "puesto",
+      codigo: PREFIJO + "codigo",
+      url: PREFIJO + "url",
+      deviceId: PREFIJO + "device_id",
+      backupListo: PREFIJO + "backup_listo"
+    };
+    const TAMANO_LOTE = 5;
+    const INTERVALO_MS = 20000;
+
+    let enviosEnCurso = false;
+
+    const $ = (id) => document.getElementById(id);
+
+    function obtenerDeviceId() {
+      let id = localStorage.getItem(KEYS.deviceId);
+      if (!id) {
+        id = "dev-" + (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 10));
+        localStorage.setItem(KEYS.deviceId, id);
+      }
+      return id;
+    }
+
+    function leerRegistros() {
+      try {
+        return JSON.parse(localStorage.getItem(KEYS.registros) || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function guardarRegistros(arr) {
+      localStorage.setItem(KEYS.registros, JSON.stringify(arr));
+    }
+
+    function aplicarTema() {
+      const puesto = $("selPuesto").value;
+      document.body.classList.toggle("puesto-llegada", puesto === "LLEGADA");
+      $("tituloPuesto").textContent = "PUESTO: " + puesto;
+    }
+
+    function actualizarRed() {
+      $("estadoRed").textContent = navigator.onLine ? "ONLINE" : "OFFLINE";
+    }
+
+    function buscarDuplicadoEnPuesto(regs, puesto, numero) {
+      return regs.find(r => r.puesto === puesto && String(r.numero) === String(numero)) || null;
+    }
+
+    function mostrarAlertaDuplicado(texto) {
+      const el = $("alertaDuplicado");
+      el.innerHTML = texto;
+      el.classList.add("show");
+    }
+
+    function ocultarAlertaDuplicado() {
+      const el = $("alertaDuplicado");
+      el.textContent = "";
+      el.classList.remove("show");
+    }
+
+    function render() {
+      aplicarTema();
+      actualizarRed();
+      const regs = leerRegistros();
+      const pend = regs.filter(r => r.estado !== "ENVIADO");
+      const dups = regs.filter(r => r.duplicado_en_puesto);
+      const edits = regs.filter(r => r.editado);
+
+      $("cntTotal").textContent = regs.length;
+      $("cntPend").textContent = pend.length;
+      $("cntDup").textContent = dups.length;
+      $("cntEdit").textContent = edits.length;
+      $("lblUltimo").textContent = regs.length ? `#${regs[0].numero} (${regs[0].hora_corta})` : "-";
+
+      const backupListo = localStorage.getItem(KEYS.backupListo) === "1";
+      $("btnBorrar").disabled = !(backupListo && pend.length === 0);
+
+      $("listaMarcas").innerHTML = regs.slice(0, 40).map(r => `
+        <div class="item">
+          <div class="item-meta">
+            <strong>#${r.numero}</strong>
+            <span class="small">${r.puesto} · ${r.hora_corta}</span>
+            ${r.duplicado_en_puesto ? `<span class="tag-dup">DUP (previo ${r.duplicado_hora || ""})</span>` : ""}
+            ${r.editado ? `<span class="tag-edit">EDITADO (orig #${r.numero_original})</span>` : ""}
+          </div>
+          <div class="item-actions">
+            <span class="${r.estado === "ENVIADO" ? "tag-ok" : "tag-pend"}">${r.estado}</span>
+            <button class="mini" type="button" onclick="editarMarca('${r.id}')">Editar</button>
+          </div>
+        </div>
+      `).join("") || `<div class="small">Sin marcas registradas.</div>`;
+    }
+
+    function guardarConfig() {
+      localStorage.setItem(KEYS.puesto, $("selPuesto").value);
+      localStorage.setItem(KEYS.codigo, $("inpCodigo").value.trim());
+      localStorage.setItem(KEYS.url, $("inpUrl").value.trim());
+      render();
+    }
+
+    function registrarMarca(e) {
+      e.preventDefault();
+      const numero = $("inpNumero").value.trim();
+      if (!numero) return;
+
+      const puesto = $("selPuesto").value;
+      const regs = leerRegistros();
+      const previa = buscarDuplicadoEnPuesto(regs, puesto, numero);
+
+      const ahora = new Date();
+      const reg = {
+        id: "m-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+        puesto,
+        codigo_puesto: $("inpCodigo").value.trim(),
+        device_id: obtenerDeviceId(),
+        numero,
+        numero_original: numero,
+        timestamp_dispositivo: ahora.toISOString(),
+        hora_corta: ahora.toTimeString().slice(0, 12),
+        origen: "html_hibrido_lote",
+        estado: "PENDIENTE",
+        duplicado_en_puesto: Boolean(previa),
+        duplicado_de_id: previa ? previa.id : "",
+        duplicado_hora: previa ? previa.hora_corta : "",
+        editado: false,
+        editado_en: "",
+        cantidad_ediciones: 0
+      };
+
+      if (previa) {
+        mostrarAlertaDuplicado(
+          `Atención: el dorsal <strong>#${numero}</strong> ya fue marcado en <strong>${puesto}</strong> a las <strong>${previa.hora_corta}</strong>. Se registró igual con marca de duplicado; si fue un error, usá <strong>Editar</strong> en el historial.`
+        );
+      } else {
+        ocultarAlertaDuplicado();
+      }
+
+      regs.unshift(reg);
+      guardarRegistros(regs);
+      localStorage.setItem(KEYS.backupListo, "0");
+      $("recordatorioLimpieza").classList.remove("show");
+
+      $("inpNumero").value = "";
+      $("inpNumero").focus();
+      render();
+    }
+
+    window.editarMarca = function(id) {
+      const regs = leerRegistros();
+      const idx = regs.findIndex(r => r.id === id);
+      if (idx === -1) return;
+
+      const actual = regs[idx];
+      const nuevoNumero = prompt(
+        `Corregir dorsal para la marca de las ${actual.hora_corta} (${actual.puesto}).\nSe conservará el ID y la hora original, y quedará registrado el cambio.`,
+        actual.numero
+      );
+      if (nuevoNumero === null) return;
+
+      const limpio = nuevoNumero.trim();
+      if (!limpio || limpio === actual.numero) return;
+
+      const previa = regs.find((r, i) => i !== idx && r.puesto === actual.puesto && String(r.numero) === limpio);
+      const ahoraIso = new Date().toISOString();
+
+      regs[idx] = {
+        ...actual,
+        numero_original: actual.numero_original || actual.numero,
+        numero: limpio,
+        editado: true,
+        editado_en: ahoraIso,
+        cantidad_ediciones: (actual.cantidad_ediciones || 0) + 1,
+        duplicado_en_puesto: Boolean(previa),
+        duplicado_de_id: previa ? previa.id : "",
+        duplicado_hora: previa ? previa.hora_corta : "",
+        estado: "PENDIENTE"
+      };
+
+      guardarRegistros(regs);
+      localStorage.setItem(KEYS.backupListo, "0");
+      $("recordatorioLimpieza").classList.remove("show");
+
+      if (previa) {
+        mostrarAlertaDuplicado(
+          `Aviso al editar: el dorsal <strong>#${limpio}</strong> también figura en <strong>${actual.puesto}</strong> a las <strong>${previa.hora_corta}</strong>.`
+        );
+      }
+      render();
+    };
+
+    function deshacerUltimo() {
+      const regs = leerRegistros();
+      if (!regs.length) return;
+      regs.shift();
+      guardarRegistros(regs);
+      render();
+    }
+
+    function ordenarFIFO(registros) {
+      return registros.slice().sort((a, b) => {
+        const ta = Date.parse(a.timestamp_dispositivo || 0) || 0;
+        const tb = Date.parse(b.timestamp_dispositivo || 0) || 0;
+        if (ta !== tb) return ta - tb;
+        return String(a.id || "").localeCompare(String(b.id || ""));
+      });
+    }
+
+    async function enviarLotesPendientes(forzarRemanente = false) {
+      if (enviosEnCurso || !navigator.onLine) return false;
+      const url = $("inpUrl").value.trim();
+      if (!url) return false;
+
+      const regs = leerRegistros();
+      const pendientesFIFO = ordenarFIFO(regs.filter(r => r.estado !== "ENVIADO"));
+      if (!pendientesFIFO.length) return true;
+
+      const lotes = [];
+      for (let i = 0; i < pendientesFIFO.length; i += TAMANO_LOTE) {
+        const chunk = pendientesFIFO.slice(i, i + TAMANO_LOTE);
+        if (chunk.length === TAMANO_LOTE || forzarRemanente) {
+          lotes.push(chunk);
+        }
+      }
+      if (!lotes.length) return false;
+
+      enviosEnCurso = true;
+      let todoOk = true;
+
+      try {
+        for (const lote of lotes) {
+          await fetch(url, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              origen: "html_hibrido_lote",
+              registros: lote
+            })
+          });
+
+          const idsEnviados = new Set(lote.map(x => x.id));
+          const actualizados = leerRegistros().map(r =>
+            idsEnviados.has(r.id) ? { ...r, estado: "ENVIADO" } : r
+          );
+          guardarRegistros(actualizados);
+        }
+      } catch {
+        todoOk = false;
+      } finally {
+        enviosEnCurso = false;
+        render();
+      }
+      return todoOk;
+    }
+
+    function exportarCSV() {
+      const regs = ordenarFIFO(leerRegistros());
+      const headers = [
+        "id", "puesto", "codigo_puesto", "device_id", "numero",
+        "numero_original", "timestamp_dispositivo", "duplicado_en_puesto",
+        "duplicado_de_id", "editado", "editado_en", "cantidad_ediciones", "estado"
+      ];
+      const filas = [headers.join(",")].concat(
+        regs.map(r => headers.map(h => `"${String(r[h] ?? "").replace(/"/g, '""')}"`).join(","))
+      );
+      const blob = new Blob([filas.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `backup_marcenac_${$("selPuesto").value.toLowerCase()}_${Date.now()}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+
+      localStorage.setItem(KEYS.backupListo, "1");
+      $("recordatorioLimpieza").classList.add("show");
+      render();
+    }
+
+    function borrarSoloApp() {
+      const pend = leerRegistros().filter(r => r.estado !== "ENVIADO").length;
+      if (pend > 0) return;
+      Object.keys(localStorage)
+        .filter(k => k.startsWith(PREFIJO))
+        .forEach(k => localStorage.removeItem(k));
+      $("inpCodigo").value = "";
+      ocultarAlertaDuplicado();
+      $("recordatorioLimpieza").classList.remove("show");
+      obtenerDeviceId();
+      render();
+    }
+
+    async function sincronizarYPrepararCierre() {
+      await enviarLotesPendientes(true);
+      const pend = leerRegistros().filter(r => r.estado !== "ENVIADO").length;
+      if (pend === 0) {
+        localStorage.setItem(KEYS.backupListo, "1");
+        $("recordatorioLimpieza").classList.add("show");
+      }
+      render();
+    }
+
+    function cambiarPuesto() {
+      localStorage.removeItem(KEYS.puesto);
+      localStorage.removeItem(KEYS.codigo);
+      $("inpCodigo").value = "";
+      render();
+    }
+
+    window.addEventListener("online", () => {
+      render();
+      enviarLotesPendientes(true);
+    });
+    window.addEventListener("offline", render);
+    window.addEventListener("beforeunload", (e) => {
+      const tieneClaves = Object.keys(localStorage).some(k => k.startsWith(PREFIJO) && k !== KEYS.deviceId);
+      const hayRegs = leerRegistros().length > 0;
+      if (tieneClaves || hayRegs) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    });
+
+    $("selPuesto").value = localStorage.getItem(KEYS.puesto) || "POSTA";
+    $("inpCodigo").value = localStorage.getItem(KEYS.codigo) || "";
+    $("inpUrl").value = localStorage.getItem(KEYS.url) || "";
+    $("infoDispositivo").textContent = "ID equipo: " + obtenerDeviceId();
+
+    $("btnGuardarConfig").addEventListener("click", guardarConfig);
+    $("btnCambiarPuesto").addEventListener("click", cambiarPuesto);
+    $("formMarca").addEventListener("submit", registrarMarca);
+    $("btnDeshacer").addEventListener("click", deshacerUltimo);
+    $("btnSincronizar").addEventListener("click", sincronizarYPrepararCierre);
+    $("btnExportar").addEventListener("click", exportarCSV);
+    $("btnBorrar").addEventListener("click", borrarSoloApp);
+
+    render();
+
+    setInterval(() => {
+      const hayPend = leerRegistros().some(r => r.estado !== "ENVIADO");
+      if (hayPend && navigator.onLine) {
+        enviarLotesPendientes(false);
+      }
+    }, INTERVALO_MS);
+  </script>
+</body>
+</html>
